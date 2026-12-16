@@ -55,7 +55,7 @@ Um workflow só, `.github/workflows/release.yml`, chama os templates de
 `victor-ln/ci-templates` fixados pelo SHA de um commit. Os jobs se ligam por `needs`:
 
 1. **push na `main`** — `release` roda o semantic-release com o `GITHUB_TOKEN` e cria a tag
-   `vX.Y.Z` e o GitHub Release. Se houve versão nova, `build` publica
+   `vX.Y.Z` e o GitHub Release. Se houve versão nova, `build-image` publica
    `vlimanu/argocd-app:X.Y.Z` (com `--build-arg VERSION=X.Y.Z`) e `deploy-dev` abre o PR de bump
    de `projects/poc/argo-app/overlays/dev` para `X.Y.Z`. Sem versão nova, nada é buildado.
 2. **promoção para prod (manual)** — *Actions → Release → Run workflow* com `version: X.Y.Z` e

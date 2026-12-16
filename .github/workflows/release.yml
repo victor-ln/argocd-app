@@ -26,14 +26,14 @@ jobs:
     if: github.event_name == 'push'
     permissions:
       contents: write
-    uses: victor-ln/ci-templates/.github/workflows/release.yml@63994d19a052c8e6bb52a8640a858c1e0147d521
+    uses: victor-ln/ci-templates/.github/workflows/release.yml@e3ce0f4bc56a4847c3ba8a94c744cd06d6f210eb
 
-  build:
+  build-image:
     needs: release
     if: needs.release.outputs.published == 'true'
     permissions:
       contents: read
-    uses: victor-ln/ci-templates/.github/workflows/build-push.yml@63994d19a052c8e6bb52a8640a858c1e0147d521
+    uses: victor-ln/ci-templates/.github/workflows/build-push.yml@e3ce0f4bc56a4847c3ba8a94c744cd06d6f210eb
     with:
       registry: docker.io
       project: vlimanu
@@ -45,13 +45,13 @@ jobs:
       REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
 
   deploy-dev:
-    needs: [release, build]
+    needs: [release, build-image]
     if: >-
       ${{ !cancelled() && vars.GITOPS_BUMP_ENABLED == 'true' && (
-        needs.build.result == 'success' ||
+        needs.build-image.result == 'success' ||
         (github.event_name == 'workflow_dispatch' && inputs.environment == 'dev')
       ) }}
-    uses: victor-ln/ci-templates/.github/workflows/gitops-bump.yml@63994d19a052c8e6bb52a8640a858c1e0147d521
+    uses: victor-ln/ci-templates/.github/workflows/gitops-bump.yml@e3ce0f4bc56a4847c3ba8a94c744cd06d6f210eb
     with:
       project: poc
       app: argo-app
@@ -65,7 +65,7 @@ jobs:
 
   promote:
     if: github.event_name == 'workflow_dispatch' && inputs.environment == 'prod'
-    uses: victor-ln/ci-templates/.github/workflows/promote.yml@63994d19a052c8e6bb52a8640a858c1e0147d521
+    uses: victor-ln/ci-templates/.github/workflows/promote.yml@e3ce0f4bc56a4847c3ba8a94c744cd06d6f210eb
     with:
       registry: docker.io
       project: vlimanu
@@ -78,7 +78,7 @@ jobs:
   deploy-prod:
     needs: promote
     if: vars.GITOPS_BUMP_ENABLED == 'true'
-    uses: victor-ln/ci-templates/.github/workflows/gitops-bump.yml@63994d19a052c8e6bb52a8640a858c1e0147d521
+    uses: victor-ln/ci-templates/.github/workflows/gitops-bump.yml@e3ce0f4bc56a4847c3ba8a94c744cd06d6f210eb
     with:
       project: poc
       app: argo-app
