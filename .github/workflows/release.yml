@@ -3,11 +3,89 @@ name: Release
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag de imagem já publicada (X.Y.Z)"
+        type: string
+        required: true
+      environment:
+        description: "prod: promove a versão e faz bump de prod. dev: só re-aponta o overlay de dev"
+        type: choice
+        options: [prod, dev]
+        default: prod
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
-    uses: victor-ln/ci-templates/.github/workflows/release.yml@v1
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    uses: victor-ln/ci-templates/.github/workflows/release.yml@v2
+
+  build-image:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    permissions:
+      contents: read
+    uses: victor-ln/ci-templates/.github/workflows/build-push.yml@v2
     with:
-      release_branches: '["main"]'
+      registry: docker.io
+      project: vlimanu
+      app: argocd-app
+      tags: type=raw,value=${{ needs.release.outputs.version }}
+      version: ${{ needs.release.outputs.version }}
     secrets:
-      SEMANTIC_RELEASE_TOKEN: ${{ secrets.SEMANTIC_RELEASE_TOKEN }}
+      REGISTRY_USERNAME: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+
+  deploy-dev:
+    needs: [release, build-image]
+    if: >-
+      ${{ !cancelled() && vars.GITOPS_BUMP_ENABLED == 'true' && (
+        needs.build-image.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && inputs.environment == 'dev')
+      ) }}
+    uses: victor-ln/ci-templates/.github/workflows/gitops-bump.yml@v2
+    with:
+      project: poc
+      app: argo-app
+      env: dev
+      new_tag: ${{ needs.release.outputs.version || inputs.version }}
+      gitops_repo: ${{ vars.GITOPS_MANIFEST_REPO }}
+      gitops_branch: ${{ vars.GITOPS_MANIFEST_BRANCH }}
+      app_id: ${{ vars.CI_BOT_APP_ID }}
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.CI_BOT_PRIVATE_KEY }}
+
+  promote:
+    if: github.event_name == 'workflow_dispatch' && inputs.environment == 'prod'
+    uses: victor-ln/ci-templates/.github/workflows/promote.yml@v2
+    with:
+      registry: docker.io
+      project: vlimanu
+      app: argocd-app
+      version: ${{ inputs.version }}
+    secrets:
+      REGISTRY_USERNAME: ${{ secrets.REGISTRY_USER }}
+      REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+
+  deploy-prod:
+    needs: promote
+    if: vars.GITOPS_BUMP_ENABLED == 'true'
+    uses: victor-ln/ci-templates/.github/workflows/gitops-bump.yml@v2
+    with:
+      project: poc
+      app: argo-app
+      env: prod
+      new_tag: ${{ needs.promote.outputs.version }}
+      gitops_repo: ${{ vars.GITOPS_MANIFEST_REPO }}
+      gitops_branch: ${{ vars.GITOPS_MANIFEST_BRANCH }}
+      app_id: ${{ vars.CI_BOT_APP_ID }}
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.CI_BOT_PRIVATE_KEY }}
