@@ -11,7 +11,7 @@ router = APIRouter(prefix="/items", tags=["items"])
 
 
 class ItemIn(BaseModel):
-    name: str
+    title: str
     description: str | None = None
 
 
