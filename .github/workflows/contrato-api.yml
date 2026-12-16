@@ -1,0 +1,132 @@
+name: Contrato da API
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contrato-api-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.8.22"
+  OASDIFF_VERSION: "1.45.0"
+  OASDIFF_SHA256: "faf630348c2618d855cefa27ecb3b35dd72e3cc4b8d938b9bc3a6cc2689c7d38"
+
+jobs:
+  spec-em-dia:
+    name: "spec: openapi.json em dia com o código"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Instala dependências conforme o uv.lock
+        run: uv sync --locked
+
+      - name: Regenera a spec a partir do código
+        run: uv run --locked python -m app.export_openapi
+
+      - name: Compara com a spec versionada
+        run: |
+          if [ -n "$(git status --porcelain -- openapi.json)" ]; then
+            echo "::error file=openapi.json::openapi.json não corresponde ao código. Rode 'uv run python -m app.export_openapi' e versione o resultado."
+            git --no-pager diff -- openapi.json
+            exit 1
+          fi
+          echo "openapi.json corresponde ao código."
+
+  oasdiff:
+    name: "oasdiff: nada que quebre quem chama"
+    runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Instala oasdiff ${{ env.OASDIFF_VERSION }}
+        run: |
+          bin="$RUNNER_TEMP/oasdiff-bin"
+          tarball="oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          mkdir -p "$bin"
+          curl -fsSL -o "$RUNNER_TEMP/$tarball" "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/$tarball"
+          echo "${OASDIFF_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$bin" oasdiff
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/oasdiff" --version
+
+      - name: Lê a spec versionada na base
+        id: base
+        run: |
+          echo "BASE_SPEC=$RUNNER_TEMP/base.json" >> "$GITHUB_ENV"
+          if git cat-file -e "$BASE_SHA:openapi.json" 2>/dev/null; then
+            git show "$BASE_SHA:openapi.json" > "$RUNNER_TEMP/base.json"
+            echo "versionada=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::A base não versiona openapi.json; a spec da base será gerada a partir do código dela."
+            echo "versionada=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.base.outputs.versionada == 'false'
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Gera a spec da base a partir do código
+        if: steps.base.outputs.versionada == 'false'
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          uv run --directory "$RUNNER_TEMP/base" --frozen python -c "import json; from app.main import app; print(json.dumps(app.openapi()))" > "$BASE_SPEC"
+
+      - name: Changelog no resumo do job
+        run: |
+          oasdiff changelog "$BASE_SPEC" openapi.json --format markdown --lang pt-br --allow-external-refs=false >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Falha em mudança que quebra (nível ERR)
+        run: |
+          oasdiff breaking "$BASE_SPEC" openapi.json --lang pt-br --color never --allow-external-refs=false
+          oasdiff breaking "$BASE_SPEC" openapi.json --fail-on ERR --format githubactions --lang pt-br --allow-external-refs=false
+
+  schemathesis:
+    name: "schemathesis: API cumpre a spec"
+    runs-on: ubuntu-latest
+    env:
+      API_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Instala dependências conforme o uv.lock
+        run: uv sync --locked
+
+      - name: Sobe a API
+        run: |
+          nohup uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS "$API_URL/health"; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
+
+      - name: Testa a API contra openapi.json
+        run: uv run --locked schemathesis run openapi.json --url "$API_URL" --checks all
+
+      - name: Log da API
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log"
