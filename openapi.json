@@ -1,6 +1,46 @@
 {
   "components": {
     "schemas": {
+      "EnrichedItem": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "podinfo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PodinfoInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "id",
+          "podinfo"
+        ],
+        "title": "EnrichedItem",
+        "type": "object"
+      },
       "ErrorDetail": {
         "properties": {
           "detail": {
@@ -78,6 +118,24 @@
           "name"
         ],
         "title": "ItemIn",
+        "type": "object"
+      },
+      "PodinfoInfo": {
+        "properties": {
+          "hostname": {
+            "title": "Hostname",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hostname",
+          "version"
+        ],
+        "title": "PodinfoInfo",
         "type": "object"
       },
       "ValidationError": {
@@ -383,6 +441,119 @@
           }
         },
         "summary": "Update Item",
+        "tags": [
+          "items"
+        ]
+      }
+    },
+    "/items/{item_id}/enrich": {
+      "get": {
+        "description": "Completa o item com hostname e versão do podinfo; sem PODINFO_URL, devolve o item com podinfo nulo.",
+        "operationId": "enrich_item_items__item_id__enrich_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Status que o podinfo devolve antes da consulta, via /status/{code}; 4xx e 5xx viram 502",
+            "in": "query",
+            "name": "upstream_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 599,
+                  "minimum": 200,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Status que o podinfo devolve antes da consulta, via /status/{code}; 4xx e 5xx viram 502",
+              "title": "Upstream Status"
+            }
+          },
+          {
+            "description": "Segundos que o podinfo espera antes da consulta, via /delay/{seconds}",
+            "in": "query",
+            "name": "upstream_delay_seconds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 10,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Segundos que o podinfo espera antes da consulta, via /delay/{seconds}",
+              "title": "Upstream Delay Seconds"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrichedItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Item não encontrado"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "O podinfo respondeu com erro ou está inacessível"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "O podinfo não respondeu a tempo"
+          }
+        },
+        "summary": "Enrich Item",
         "tags": [
           "items"
         ]
