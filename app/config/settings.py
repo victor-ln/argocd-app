@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     app_version: str = "dev"
     app_log_level: str = "INFO"
 
+    podinfo_url: str | None = None
+    high_cardinality: bool = False
+
     @field_validator(
         "app_cors_origins",
         "app_allow_credentials",
