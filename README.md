@@ -51,8 +51,8 @@ a versão da imagem vem 100% do build-arg (default `dev` se omitido).
 
 ## Pipeline de release & CD
 
-Um workflow só, `.github/workflows/release.yml`, chama os templates de
-`victor-ln/ci-templates` fixados pelo SHA de um commit. Os jobs se ligam por `needs`:
+Um workflow só, `.github/workflows/release.yml`, chama os templates reutilizáveis de
+`victor-ln/ci-templates`. Os jobs se ligam por `needs`:
 
 1. **push na `main`** — `release` roda o semantic-release com o `GITHUB_TOKEN` e cria a tag
    `vX.Y.Z` e o GitHub Release. Se houve versão nova, `build-image` publica
