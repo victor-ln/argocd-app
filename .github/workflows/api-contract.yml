@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   contract:
-    uses: victor-ln/ci-templates/.github/workflows/api-contract.yml@0e863a69e44c4d3f594cc1fe7a0bfcb21ea95329
+    uses: victor-ln/ci-templates/.github/workflows/api-contract.yml@78fb4a31b6e99e45e5eeaeda66c46ecccc76f4e5
     with:
       runtime: python-uv
       export-command: uv run --locked python -m app.export_openapi
