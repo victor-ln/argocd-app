@@ -51,33 +51,45 @@ a versão da imagem vem 100% do build-arg (default `dev` se omitido).
 
 ## Pipeline de release & CD
 
-Os workflows deste repo são callers finos para
-`victor-ln/ci-templates/.github/workflows/*@v1`, simulando o desenho produtivo:
+Um workflow só, `.github/workflows/release.yml`, chama os templates reutilizáveis de
+`victor-ln/ci-templates`. Os jobs se ligam por `needs`:
 
-1. **push na `release`** — `deploy-dev.yml` builda `vlimanu/argocd-app:sha-<7>` e faz bump de
-   `projects/poc/argo-app/overlays/dev`.
-2. **push na `main`** — `release.yml` chama o semantic-release padronizado do repo de CI e cria `vX.Y.Z`.
-3. **push da tag `v*`** — `promote-prod.yml` promove/builda
-   `vlimanu/argocd-app:vX.Y.Z` + `latest` e faz bump de
+1. **push na `main`** — `release` roda o semantic-release com o `GITHUB_TOKEN` e cria a tag
+   `vX.Y.Z` e o GitHub Release. Se houve versão nova, `build-image` publica
+   `vlimanu/argocd-app:X.Y.Z` (com `--build-arg VERSION=X.Y.Z`) e `deploy-dev` abre o PR de bump
+   de `projects/poc/argo-app/overlays/dev` para `X.Y.Z`. Sem versão nova, nada é buildado.
+2. **promoção para prod (manual)** — *Actions → Release → Run workflow* com `version: X.Y.Z` e
+   `environment: prod`: `promote` confere que a imagem `X.Y.Z` existe e re-tageia o mesmo digest
+   como `latest` (sem rebuild); `deploy-prod` abre o PR de bump de
    `projects/poc/argo-app/overlays/prod`.
+3. **re-apontar o dev (manual)** — o mesmo disparo com `environment: dev` só abre o PR de bump do
+   overlay de dev para a tag informada (ex.: voltar o dev para uma versão anterior).
+
+Como build e bump são jobs do mesmo run, nada depende de a tag disparar outro workflow — por
+isso o `GITHUB_TOKEN` basta para o release e não há token pessoal no fluxo. O PR de bump é
+commitado e aberto pelo GitHub App `victor-ln-lab-ci` (autor `victor-ln-lab-ci[bot]`, commit
+"Verified"), aprovado pelo guarda do `gitops-manifests` com o app `victor-ln-lab-approver` e
+mesclado por auto-merge.
 
 O CI nunca usa kubeconfig. Ele publica imagem e altera o repo `gitops-manifests`; o
 ArgoCD, rodando no cluster `poc-prod`, reconcilia tanto `poc-prod` quanto `poc-dev`.
 
 ### Bump por tipo de commit (convencional)
 
-| Tipo                                   | Release  |
-| -------------------------------------- | -------- |
-| `feat:`                                | minor    |
-| `fix:` / `perf:` / `refactor:`         | patch    |
-| `feat!:` / `BREAKING CHANGE:`          | major    |
-| `chore:` `docs:` `test:` `ci:` `build:`| nenhum   |
+| Tipo                                                | Release  |
+| --------------------------------------------------- | -------- |
+| `feat:`                                             | minor    |
+| `fix:` / `perf:`                                    | patch    |
+| `feat!:` / `BREAKING CHANGE:`                       | major    |
+| `refactor:` `chore:` `docs:` `test:` `ci:` `build:` | nenhum   |
 
 ### Secrets/vars necessários (no GitHub deste repo)
 
 - **Secrets:** `REGISTRY_USER` (= `vlimanu`), `REGISTRY_PASSWORD` (access token do Docker
-  Hub), `MANIFEST_REPO_TOKEN` (PAT com push no `gitops-manifests`) e
-  `SEMANTIC_RELEASE_TOKEN` (PAT para criar tag/release e disparar o workflow de tag).
+  Hub) e `CI_BOT_PRIVATE_KEY` (chave privada do GitHub App `victor-ln-lab-ci`).
+- **Variables:** `CI_BOT_APP_ID` (ID do app `victor-ln-lab-ci`), `GITOPS_MANIFEST_REPO`
+  (`victor-ln/gitops-manifests`), `GITOPS_MANIFEST_BRANCH` (`main`) e `GITOPS_BUMP_ENABLED`
+  (`true` liga os jobs de bump).
 
 O passo a passo completo do GitOps (instalar ArgoCD, Connect Repo, criar Applications,
 rollback) está em
