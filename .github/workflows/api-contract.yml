@@ -1,0 +1,21 @@
+name: API contract
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-contract-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    uses: victor-ln/ci-templates/.github/workflows/api-contract.yml@v2
+    with:
+      runtime: python-uv
+      export-command: uv run --locked python -m app.export_openapi
+      base-spec-command: uv run --frozen python -c "import json; from app.main import app; print(json.dumps(app.openapi()))"
+      start-command: uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
+      health-url: http://127.0.0.1:8000/health
