@@ -5,7 +5,7 @@ Quem expõe a versão do build é a rota /version (em app/main.py).
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/items", tags=["items"])
 
@@ -13,6 +13,7 @@ router = APIRouter(prefix="/items", tags=["items"])
 class ItemIn(BaseModel):
     name: str
     description: str | None = None
+    tags: list[str] = Field(default_factory=list)
 
 
 class Item(ItemIn):
