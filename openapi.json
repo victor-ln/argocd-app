@@ -44,13 +44,13 @@
             "title": "Id",
             "type": "integer"
           },
-          "name": {
-            "title": "Name",
+          "title": {
+            "title": "Title",
             "type": "string"
           }
         },
         "required": [
-          "name",
+          "title",
           "id"
         ],
         "title": "Item",
@@ -69,13 +69,13 @@
             ],
             "title": "Description"
           },
-          "name": {
-            "title": "Name",
+          "title": {
+            "title": "Title",
             "type": "string"
           }
         },
         "required": [
-          "name"
+          "title"
         ],
         "title": "ItemIn",
         "type": "object"
