@@ -36,8 +36,8 @@ jobs:
     uses: victor-ln/ci-templates/.github/workflows/build-push.yml@v2
     with:
       registry: docker.io
-      project: vlimanu
-      app: argocd-app
+      project: vlnunes
+      app: argo-app
       tags: type=raw,value=${{ needs.release.outputs.version }}
       version: ${{ needs.release.outputs.version }}
     secrets:
@@ -68,8 +68,8 @@ jobs:
     uses: victor-ln/ci-templates/.github/workflows/promote.yml@v2
     with:
       registry: docker.io
-      project: vlimanu
-      app: argocd-app
+      project: vlnunes
+      app: argo-app
       version: ${{ inputs.version }}
     secrets:
       REGISTRY_USERNAME: ${{ secrets.REGISTRY_USER }}
